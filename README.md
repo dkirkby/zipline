@@ -1,0 +1,200 @@
+# @dkirkby/zipline
+
+Animate a wavepacket pulse traveling along a line, rendered as SVG. The pulse
+carries an oscillating wave under a smooth envelope, fades in and out at the
+ends of its run, and can loop seamlessly — useful for illustrating signal
+propagation, group vs phase velocity, or just decorating a diagram edge.
+
+The package is framework-independent: the core API creates and returns native
+SVG elements, suitable for Observable notebooks, vanilla JavaScript, or a thin
+React wrapper. SVG DOM work is done with [d3-selection], the only runtime
+dependency. The math and design are documented in `DESIGN_SPEC.md` and
+`PLAN.md`.
+
+[d3-selection]: https://github.com/d3/d3-selection
+
+## Install
+
+```sh
+npm install @dkirkby/zipline
+```
+
+## Quick start (vanilla JS)
+
+```js
+import { createZiplineSvg } from "@dkirkby/zipline";
+
+const { svg, zipline } = createZiplineSvg({
+  x1: 20, y1: 60, x2: 380, y2: 60, // line endpoints, SVG user units
+  f: 0.25,      // pulse width as a fraction of the line length
+  N: 2.5,       // wave cycles inside the pulse (see "Supported N" below)
+  alpha: 0.1,   // peak amplitude as a fraction of the line length
+  r: 1.5,       // phase velocity / group velocity
+  dt: 4,        // traversal time, seconds
+  width: 400, height: 120,
+});
+document.body.appendChild(svg);
+zipline.player().play();
+```
+
+## Quick start (Observable)
+
+```js
+viewof pulse = {
+  const { createZiplineSvg } = await import(
+    "https://cdn.jsdelivr.net/npm/@dkirkby/zipline/+esm"
+  );
+  const { svg, zipline } = createZiplineSvg({
+    x1: 20, y1: 60, x2: 620, y2: 60,
+    f: 0.25, N: 2.5, alpha: 0.1, r: 1.5, dt: 4,
+    width: 640, height: 120,
+  });
+  zipline.player().play();
+  invalidation.then(() => zipline.destroy());
+  return svg;
+}
+```
+
+## React
+
+React is not a dependency; wrap the imperative API in a ref + effect:
+
+```jsx
+function Pulse(props) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const zipline = createZipline(props).mount(ref.current);
+    zipline.player().play();
+    return () => zipline.destroy();
+  }, [props.f, props.N, props.alpha, props.r, props.dt]);
+  return <svg ref={ref} width={640} height={120} />;
+}
+```
+
+## Three ways to mount
+
+- **`createZiplineSvg(options)`** — one call that returns a new standalone
+  `<svg>` (plus the zipline controller). Add `width`, `height`, and optionally
+  `viewBox` to the options.
+- **`createZipline(options).mount(svgOrGroup)`** — build the animated `<g>`
+  and append it to an existing SVG container; use this to put several
+  animated lines on one canvas.
+- **`ziplineFromLine(lineElement, options)`** — replace an existing `<line>`
+  in place. Geometry (`x1 y1 x2 y2`) and styling (`stroke`, `stroke-width`
+  attributes) are inherited unless overridden; `destroy()` restores the
+  original line.
+
+## Parameters
+
+| Option | Spec symbol | Meaning | Constraint |
+| --- | --- | --- | --- |
+| `x1 y1 x2 y2` | (x₁,y₁), (x₂,y₂) | line endpoints, SVG user units | distinct points |
+| `f` | f | pulse width as a fraction of the line length L | 0 < f < 1 |
+| `N` | N | wave cycles inside the pulse | needs a precomputed table |
+| `alpha` | α | peak transverse amplitude as a fraction of L | > 0 |
+| `r` | r | phase velocity / group velocity v_p / v_g | finite |
+| `dt` | Δt | time for the pulse to traverse the line, seconds | > 0 |
+| `stroke` | — | stroke color (default `currentColor`) | |
+| `strokeWidth` | — | stroke width in user units (default 2) | |
+| `className` | — | class attribute for the group | |
+
+The pulse's group velocity is v_g = L(1−f)/Δt; its center covers the middle
+L(1−f) of the line so the pulse never sticks out past the endpoints.
+
+## Controller and player
+
+`createZipline` (and the other two mounting paths) return a `Zipline`:
+
+| Member | Description |
+| --- | --- |
+| `node` | the `<g>` element (three children: lead `<line>`, pulse `<path>`, tail `<line>`) |
+| `duration` | Δt in seconds |
+| `update(t)` | render the pose at time t (clamped to [0, Δt]); attribute-only writes |
+| `mount(parent)` | append to an `<svg>` or `<g>`; returns the zipline |
+| `player(options?)` | create a `requestAnimationFrame` driver |
+| `destroy()` | remove from the DOM, stop players (and restore a replaced line) |
+
+`update(t)` is the whole animation contract — drive it from any clock you
+like. The built-in player is a convenience:
+
+```js
+const player = zipline.player({ loop: true, playbackRate: 1 });
+player.play();      // player.pause(), player.seek(t), player.t, player.playing
+```
+
+`loop` defaults to `true`: the amplitude fades to zero at both ends
+(A(0) = A(Δt) = 0), so the loop restart is visually seamless. With
+`loop: false` the player stops exactly at t = Δt; `play()` then restarts
+from 0.
+
+## Behavior notes
+
+- **r > 1** — the carrier wave advances through the envelope (phase faster
+  than group). **r < 1** — it slips backward, as it should when the phase
+  velocity is below the group velocity. **r = 1** — the carrier is frozen in
+  the envelope. The carrier slips N(r−1)(1−f)/f cycles per traversal.
+- **f ≥ 0.5** — the fade-in and fade-out windows overlap (each lasts
+  t_f = fΔt/(2(1−f)) > Δt/2), so the pulse peaks below αL. This is handled
+  gracefully rather than rejected.
+- Rendering uses precomputed cubic-Bezier keyframes; the shipped tables keep
+  the worst-case shape error ≤ 1% of the pulse amplitude (sub-pixel at
+  typical sizes) and RMS error ~0.1%.
+
+## Supported N
+
+Tables for **N = 1, 1.5, 2, 2.5, 3, 4, 5** ship with the package
+(`listSupportedN()` returns the list at runtime). Using any other N throws.
+
+### Adding a new N
+
+The tables are produced by a standalone Python script (requires [uv]; not
+included in the npm distribution — clone the repo):
+
+```sh
+uv run tools/precompute.py --N 3.5 --keyframes 33 --splines 25 \
+    --grid 512x128 --out data/pulse-N3.5.json \
+    --mse-target 1e-6 --max-error-target 1e-2
+```
+
+Sizing guidance (derivations in `PLAN.md`):
+
+- `--keyframes 33` works for every N — the τ-direction interpolation error is
+  independent of N.
+- `--splines`: about 7 segments per carrier cycle, i.e. `ceil(7 * N)` with a
+  floor of 8. The script prints the measured end-to-end MSE and max error and
+  exits nonzero if the targets are missed, so you can simply increase the
+  count until it passes.
+
+Then either register the JSON at runtime:
+
+```js
+import { registerPulseTable } from "@dkirkby/zipline";
+registerPulseTable(await (await fetch("pulse-N3.5.json")).json());
+```
+
+or make it permanent: drop the file in `data/`, add the value to `SHIPPED_N`
+in `tools/build_tables.py`, and run `npm run codegen && npm run build`.
+Loading validates the JSON (array lengths against `numKeyframes`/`numSplines`,
+uniform τ spacing) and throws a descriptive error if it is malformed.
+
+[uv]: https://docs.astral.sh/uv/
+
+## Development
+
+```sh
+npm install
+npm test           # Vitest (jsdom): math, tables, renderer, player, mounting
+npm run test:py    # Python tests for the precompute tool and shipped tables
+npm run demo       # interactive demo at http://localhost:5173
+npm run precompute # regenerate data/*.json (needs uv)
+npm run build      # codegen + tsup -> dist/
+```
+
+Layout: `src/` TypeScript source (`src/generated/tables.ts` is generated —
+do not edit), `data/` canonical precomputed JSON, `tools/` Python precompute
+scripts and codegen, `demo/` Vite demo, `test/` Vitest suites. Only `dist/`
+is published to npm.
+
+## License
+
+MIT
