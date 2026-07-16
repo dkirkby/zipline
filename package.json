@@ -30,7 +30,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "npm run codegen && tsup",
+    "codegen": "node tools/gen-tables.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "precompute": "uv run tools/build_tables.py",
