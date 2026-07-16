@@ -34,6 +34,7 @@
     "codegen": "node tools/gen-tables.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "demo": "vite demo",
     "precompute": "uv run tools/build_tables.py",
     "test:py": "uv run tools/test_precompute.py",
     "prepublishOnly": "npm run typecheck && npm run build && npm run test"
@@ -46,6 +47,7 @@
     "jsdom": "^29.1.1",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
+    "vite": "^8.1.4",
     "vitest": "^4.1.10"
   }
 }

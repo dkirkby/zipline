@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@dkirkby/zipline demo</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 900px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      color: #223;
+    }
+    h1 { font-size: 1.4rem; }
+    h2 { font-size: 1.1rem; margin-top: 2rem; }
+    section { margin-bottom: 1rem; }
+    svg { display: block; background: #f7f8fa; border: 1px solid #dde; border-radius: 6px; }
+    #controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 0.5rem 1.25rem;
+      margin: 1rem 0;
+      font-size: 0.85rem;
+    }
+    #controls label { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+    #controls input[type="range"] { flex: 1; }
+    #controls output { min-width: 3ch; font-variant-numeric: tabular-nums; }
+    #transport { display: flex; align-items: center; gap: 1rem; margin: 0.5rem 0 1rem; }
+    #transport input[type="range"] { flex: 1; }
+    button { font: inherit; padding: 0.25rem 1rem; }
+    .note { color: #667; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <h1>@dkirkby/zipline</h1>
+  <div id="banner"></div>
+
+  <h2>Standalone zipline (createZipline + mount)</h2>
+  <div id="controls">
+    <label>N <select id="ctl-N"></select></label>
+    <label>f <input id="ctl-f" type="range" min="0.05" max="0.95" step="0.05" value="0.25" /><output id="out-f"></output></label>
+    <label>&alpha; <input id="ctl-alpha" type="range" min="0.01" max="0.30" step="0.01" value="0.10" /><output id="out-alpha"></output></label>
+    <label>r <input id="ctl-r" type="range" min="-2" max="3" step="0.25" value="1.5" /><output id="out-r"></output></label>
+    <label>&Delta;t (s) <input id="ctl-dt" type="range" min="1" max="10" step="0.5" value="4" /><output id="out-dt"></output></label>
+    <label>rate <input id="ctl-rate" type="range" min="0.1" max="4" step="0.1" value="1" /><output id="out-rate"></output></label>
+    <label>loop <input id="ctl-loop" type="checkbox" checked /></label>
+  </div>
+  <div id="transport">
+    <button id="ctl-play">Pause</button>
+    <input id="ctl-time" type="range" min="0" max="4" step="0.01" value="0" />
+    <output id="out-time"></output>
+  </div>
+  <svg id="stage" width="860" height="280" role="img" aria-label="animated wavepacket pulse"></svg>
+  <p class="note">Try r &lt; 1 (carrier slips backward through the envelope), r = 1 (frozen
+  carrier), and f &ge; 0.5 (fade windows overlap, so the pulse never reaches full amplitude).</p>
+
+  <h2>Diagram lines (ziplineFromLine)</h2>
+  <p class="note">Three plain <code>&lt;line&gt;</code> elements replaced in place, inheriting
+  their stroke; left to right: r = 0.5, r = 1, r = 2.</p>
+  <svg id="diagram" width="860" height="200">
+    <circle cx="40" cy="160" r="6" fill="#345" />
+    <circle cx="300" cy="40" r="6" fill="#345" />
+    <circle cx="560" cy="160" r="6" fill="#345" />
+    <circle cx="820" cy="40" r="6" fill="#345" />
+    <line id="edge-1" x1="40" y1="160" x2="300" y2="40" stroke="#c33" stroke-width="2" />
+    <line id="edge-2" x1="300" y1="40" x2="560" y2="160" stroke="#38a" stroke-width="2" />
+    <line id="edge-3" x1="560" y1="160" x2="820" y2="40" stroke="#293" stroke-width="2" />
+  </svg>
+
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
