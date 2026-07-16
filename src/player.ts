@@ -48,11 +48,14 @@ export function createPlayer(zipline: Zipline, options: PlayerOptions = {}): Zip
 
   const now = (): number => performance.now() / 1000;
 
-  function frame(): void {
+  function frame(timestampMs: number): void {
     frameId = null;
     if (!playing) return;
-    const current = now();
-    t += (current - lastNow) * rate;
+    // The rAF timestamp is the frame's vsync time: steadier than re-sampling
+    // performance.now() inside the callback (same time origin, so the two can
+    // be mixed). It can precede the play()/seek() sample; never run backward.
+    const current = timestampMs / 1000;
+    t += Math.max(0, current - lastNow) * rate;
     lastNow = current;
     if (t >= duration) {
       if (loop) {

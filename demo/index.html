@@ -15,7 +15,11 @@
     h1 { font-size: 1.4rem; }
     h2 { font-size: 1.1rem; margin-top: 2rem; }
     section { margin-bottom: 1rem; }
-    svg { display: block; background: #f7f8fa; border: 1px solid #dde; border-radius: 6px; }
+    svg {
+      display: block; background: #f7f8fa; border: 1px solid #dde; border-radius: 6px;
+      /* Scope each animation's style/layout/paint work to its own box. */
+      contain: layout paint style;
+    }
     #controls {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));

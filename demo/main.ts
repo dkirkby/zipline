@@ -83,17 +83,29 @@ function refreshLabels(): void {
   }
 }
 
+// Dragging a slider fires many input events per second; rebuilding the
+// zipline for each one is a needless garbage burst. Coalesce to one per frame.
+let rebuildQueued = false;
+function scheduleRebuild(): void {
+  if (rebuildQueued) return;
+  rebuildQueued = true;
+  requestAnimationFrame(() => {
+    rebuildQueued = false;
+    rebuild();
+  });
+}
+
 for (const name of sliders) {
   $<HTMLInputElement>(`ctl-${name}`).addEventListener("input", () => {
     refreshLabels();
     if (name === "rate") {
       if (player) player.playbackRate = value("rate");
     } else {
-      rebuild();
+      scheduleRebuild();
     }
   });
 }
-select.addEventListener("input", rebuild);
+select.addEventListener("input", scheduleRebuild);
 $<HTMLInputElement>("ctl-loop").addEventListener("input", () => {
   if (player) player.loop = $<HTMLInputElement>("ctl-loop").checked;
 });
@@ -111,12 +123,22 @@ timeSlider.addEventListener("input", () => {
   player?.seek(Number(timeSlider.value));
 });
 
-// Reflect player state in the transport controls.
+// Reflect player state in the transport controls, writing to the DOM only on
+// an actual change (every write dirties style/layout, even with equal values).
+let shownPlaying: boolean | null = null;
+let shownTime = "";
 setInterval(() => {
   if (!player) return;
-  playButton.textContent = player.playing ? "Pause" : "Play";
-  if (player.playing) timeSlider.value = String(player.t);
-  $<HTMLOutputElement>("out-time").textContent = `${player.t.toFixed(2)} s`;
+  if (player.playing !== shownPlaying) {
+    shownPlaying = player.playing;
+    playButton.textContent = shownPlaying ? "Pause" : "Play";
+  }
+  const label = `${player.t.toFixed(2)} s`;
+  if (label !== shownTime) {
+    shownTime = label;
+    if (player.playing) timeSlider.value = String(player.t);
+    $<HTMLOutputElement>("out-time").textContent = label;
+  }
 }, 100);
 
 refreshLabels();

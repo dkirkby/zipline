@@ -88,6 +88,14 @@ export function createZipline(options: ZiplineOptions): Zipline {
     .attr("y1", 0)
     .attr("y2", 0);
 
+  // The per-frame path is deliberately lean: raw nodes and a reused parts
+  // array keep GC pressure low when many ziplines animate at 60 fps (d3's
+  // .attr() re-parses the attribute name on every call).
+  const pathNode = path.node()!;
+  const leadNode = lead.node()!;
+  const tailNode = tail.node()!;
+  const dParts: string[] = new Array(numSplines + 1);
+
   function update(t: number): void {
     const tc = Math.min(Math.max(t, 0), kin.dt);
     const s0 = sMinus(kin, tc);
@@ -97,17 +105,17 @@ export function createZipline(options: ZiplineOptions): Zipline {
 
     // M at (s-, 0), then each spline contributes its points 1..3 as one C
     // command (point 0 always equals the previous endpoint: C0 by construction).
-    let d = `M${fmt(s0)},0`;
+    dParts[0] = `M${fmt(s0)},0`;
     for (let k = 0; k < numSplines; k++) {
       const base = k * 8;
-      d +=
+      dParts[k + 1] =
         `C${fmt(sigmaToS(kin, tc, buffer[base + 2]!))},${fmt(amp * buffer[base + 3]!)}` +
         ` ${fmt(sigmaToS(kin, tc, buffer[base + 4]!))},${fmt(amp * buffer[base + 5]!)}` +
         ` ${fmt(sigmaToS(kin, tc, buffer[base + 6]!))},${fmt(amp * buffer[base + 7]!)}`;
     }
-    path.attr("d", d);
-    lead.attr("x2", fmt(s0));
-    tail.attr("x1", fmt(s1));
+    pathNode.setAttribute("d", dParts.join(""));
+    leadNode.setAttribute("x2", String(fmt(s0)));
+    tailNode.setAttribute("x1", String(fmt(s1)));
   }
 
   update(0);
