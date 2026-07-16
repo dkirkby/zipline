@@ -40,7 +40,7 @@
   <div id="controls">
     <label>N <select id="ctl-N"></select></label>
     <label>f <input id="ctl-f" type="range" min="0.05" max="0.95" step="0.05" value="0.25" /><output id="out-f"></output></label>
-    <label>&alpha; <input id="ctl-alpha" type="range" min="0.01" max="0.30" step="0.01" value="0.10" /><output id="out-alpha"></output></label>
+    <label>&alpha; <input id="ctl-alpha" type="range" min="0.01" max="0.15" step="0.01" value="0.10" /><output id="out-alpha"></output></label>
     <label>r <input id="ctl-r" type="range" min="-2" max="3" step="0.25" value="1.5" /><output id="out-r"></output></label>
     <label>&Delta;t (s) <input id="ctl-dt" type="range" min="1" max="10" step="0.5" value="4" /><output id="out-dt"></output></label>
     <label>rate <input id="ctl-rate" type="range" min="0.1" max="4" step="0.1" value="1" /><output id="out-rate"></output></label>
@@ -51,7 +51,7 @@
     <input id="ctl-time" type="range" min="0" max="4" step="0.01" value="0" />
     <output id="out-time"></output>
   </div>
-  <svg id="stage" width="860" height="280" role="img" aria-label="animated wavepacket pulse"></svg>
+  <svg id="stage" width="860" height="360" role="img" aria-label="animated wavepacket pulse"></svg>
   <p class="note">Try r &lt; 1 (carrier slips backward through the envelope), r = 1 (frozen
   carrier), and f &ge; 0.5 (fade windows overlap, so the pulse never reaches full amplitude).</p>
 

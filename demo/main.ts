@@ -12,18 +12,20 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 
 // --- banner: createZiplineSvg one-call usage ---------------------------------
 
+// Keep alpha * L (plus stroke) inside the svg: 0.03 * 820 = 24.6 px of
+// amplitude either side of the line at y = 36, within the 72 px height.
 const banner = createZiplineSvg({
   x1: 20,
-  y1: 30,
+  y1: 36,
   x2: 840,
-  y2: 30,
+  y2: 36,
   f: 0.2,
   N: 3,
-  alpha: 0.04,
+  alpha: 0.03,
   r: 2,
   dt: 6,
   width: 860,
-  height: 60,
+  height: 72,
   stroke: "#a3c",
   strokeWidth: 2,
 });
@@ -52,11 +54,13 @@ let player: ZiplinePlayer | null = null;
 function rebuild(): void {
   const wasPlaying = player?.playing ?? true;
   zipline?.destroy();
+  // Line length is ~785, so the max slider alpha (0.15) gives ~117 px of
+  // transverse amplitude; y = 135..225 leaves that much room in 360 px.
   zipline = createZipline({
     x1: 40,
-    y1: 190,
+    y1: 225,
     x2: 820,
-    y2: 90,
+    y2: 135,
     f: value("f"),
     N: Number(select.value),
     alpha: value("alpha"),
