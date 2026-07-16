@@ -1,0 +1,48 @@
+{
+  "name": "@dkirkby/zipline",
+  "version": "0.1.0",
+  "description": "Animate a wavepacket pulse traveling along a line, rendered as SVG. Framework-independent; returns a native SVGSVGElement.",
+  "type": "module",
+  "license": "MIT",
+  "author": "David Kirkby <dkirkby@uci.edu>",
+  "keywords": [
+    "svg",
+    "animation",
+    "wavepacket",
+    "pulse",
+    "d3",
+    "physics"
+  ],
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm run build && npm run test"
+  },
+  "dependencies": {
+    "d3-selection": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/d3-selection": "^3.0.11",
+    "jsdom": "^29.1.1",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
+  }
+}
