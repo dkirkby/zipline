@@ -1,4 +1,22 @@
 // @dkirkby/zipline — animate a wavepacket pulse traveling along an SVG line.
-// Module skeleton; implementations land per PLAN.md steps 4-6.
 
-export const VERSION = "0.1.0";
+export type { ZiplineParams, Kinematics } from "./math.js";
+export {
+  validateParams,
+  makeKinematics,
+  sMinus,
+  sPlus,
+  tauOf,
+  amplitude,
+  sigmaToS,
+} from "./math.js";
+
+export type { PulseTable, PulseKeyframe, Spline } from "./table.js";
+export {
+  validatePulseTable,
+  registerPulseTable,
+  listSupportedN,
+  getPulseTable,
+  makeControlPointBuffer,
+  controlPointsAt,
+} from "./table.js";
