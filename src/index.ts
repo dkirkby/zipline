@@ -23,3 +23,9 @@ export {
 
 export type { Zipline, ZiplineOptions, ZiplineStyle } from "./render.js";
 export { createZipline } from "./render.js";
+
+export type { PlayerOptions, ZiplinePlayer } from "./player.js";
+export { createPlayer } from "./player.js";
+
+export type { ZiplineFromLineOptions, ZiplineSvgOptions } from "./mount.js";
+export { createZiplineSvg, ziplineFromLine } from "./mount.js";

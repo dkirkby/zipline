@@ -13,6 +13,7 @@ import {
   tauOf,
   type ZiplineParams,
 } from "./math.js";
+import { createPlayer, type PlayerOptions, type ZiplinePlayer } from "./player.js";
 import { controlPointsAt, getPulseTable, makeControlPointBuffer } from "./table.js";
 
 export interface ZiplineStyle {
@@ -35,8 +36,11 @@ export interface Zipline {
   update(t: number): void;
   /** Append the group to an SVG container. Returns this for chaining. */
   mount(parent: SVGSVGElement | SVGGElement): Zipline;
-  /** Remove the group from the DOM and release resources. */
+  /** Remove the group from the DOM and release resources (stops any players). */
   destroy(): void;
+  /** Create a requestAnimationFrame driver for this zipline. Each call makes
+   *  a fresh, independent player; create at most one at a time. */
+  player(options?: PlayerOptions): ZiplinePlayer;
   /** @internal Register a callback to run on destroy (used by the player). */
   onDestroy(callback: () => void): void;
 }
@@ -121,6 +125,9 @@ export function createZipline(options: ZiplineOptions): Zipline {
       for (const callback of destroyCallbacks) callback();
       destroyCallbacks.clear();
       group.remove();
+    },
+    player(options?: PlayerOptions): ZiplinePlayer {
+      return createPlayer(this, options);
     },
     onDestroy(callback: () => void): void {
       destroyCallbacks.add(callback);
