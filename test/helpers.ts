@@ -31,3 +31,58 @@ export function evalCompositeZ(controlPoints: Float64Array, numSplines: number, 
 export function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
+
+export interface ParsedPath {
+  /** The M command's point. */
+  start: [number, number];
+  /** One entry per C command: its three (x, y) control points. */
+  curves: [number, number][][];
+}
+
+/** Parse a path `d` of the exact shape written by render.ts: M then C's. */
+export function parsePathD(d: string): ParsedPath {
+  const match = /^M([^C]+)((?:C.+)?)$/.exec(d);
+  if (!match) throw new Error(`unexpected path data: ${d}`);
+  const readPoints = (text: string): [number, number][] =>
+    text
+      .trim()
+      .split(/\s+/)
+      .map((pair) => {
+        const [x, y] = pair.split(",").map(Number);
+        if (x === undefined || y === undefined || Number.isNaN(x) || Number.isNaN(y)) {
+          throw new Error(`unexpected point ${pair} in: ${d}`);
+        }
+        return [x, y];
+      });
+  const start = readPoints(match[1]!)[0]!;
+  const curves = (match[2] ?? "")
+    .split("C")
+    .filter((part) => part.length > 0)
+    .map(readPoints);
+  return { start, curves };
+}
+
+/** The full displacement curve implied by a parsed path, as segment Beziers. */
+export function pathToSegments(parsed: ParsedPath): [number, number][][] {
+  const segments: [number, number][][] = [];
+  let previous = parsed.start;
+  for (const curve of parsed.curves) {
+    if (curve.length !== 3) throw new Error(`C command with ${curve.length} points`);
+    segments.push([previous, curve[0]!, curve[1]!, curve[2]!]);
+    previous = curve[2]!;
+  }
+  return segments;
+}
+
+/** Evaluate one cubic Bezier segment at parameter u. */
+export function evalBezier(segment: [number, number][], u: number): [number, number] {
+  const v = 1 - u;
+  const weights = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u];
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < 4; i++) {
+    x += weights[i]! * segment[i]![0];
+    y += weights[i]! * segment[i]![1];
+  }
+  return [x, y];
+}

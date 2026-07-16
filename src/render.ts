@@ -1,0 +1,129 @@
+// SVG construction and per-frame updates. The DOM structure is fixed at
+// creation (DESIGN_SPEC.md "SVG Elements"): a rotated <g> containing a lead
+// <line>, the pulse <path> (numSplines cubic Bezier segments), and a tail
+// <line>. update(t) only rewrites attributes.
+
+import { create, select } from "d3-selection";
+import {
+  amplitude,
+  makeKinematics,
+  sMinus,
+  sPlus,
+  sigmaToS,
+  tauOf,
+  type ZiplineParams,
+} from "./math.js";
+import { controlPointsAt, getPulseTable, makeControlPointBuffer } from "./table.js";
+
+export interface ZiplineStyle {
+  /** Stroke color for all three elements. Default "currentColor". */
+  stroke?: string;
+  /** Stroke width in user units. Default 2. */
+  strokeWidth?: number;
+  /** Optional class attribute for the <g> element. */
+  className?: string;
+}
+
+export interface ZiplineOptions extends ZiplineParams, ZiplineStyle {}
+
+export interface Zipline {
+  /** The <g> element containing the animated line (detached until mounted). */
+  readonly node: SVGGElement;
+  /** Traversal duration dt in seconds. */
+  readonly duration: number;
+  /** Render the pose at time t (seconds, clamped to [0, dt]). Attribute-only. */
+  update(t: number): void;
+  /** Append the group to an SVG container. Returns this for chaining. */
+  mount(parent: SVGSVGElement | SVGGElement): Zipline;
+  /** Remove the group from the DOM and release resources. */
+  destroy(): void;
+  /** @internal Register a callback to run on destroy (used by the player). */
+  onDestroy(callback: () => void): void;
+}
+
+/** Format a coordinate for an attribute: fixed 1e-3 resolution, no trailing zeros. */
+function fmt(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * Create an animated wavepacket line as a detached <g>. Use .mount() (or
+ * createZiplineSvg / ziplineFromLine) to place it, then drive it with
+ * .update(t) or a player. Throws if parameters are invalid or N has no
+ * precomputed table.
+ */
+export function createZipline(options: ZiplineOptions): Zipline {
+  const kin = makeKinematics(options);
+  const table = getPulseTable(options.N);
+  const buffer = makeControlPointBuffer(table);
+  const numSplines = table.numSplines;
+  const { stroke = "currentColor", strokeWidth = 2, className } = options;
+
+  const group = create<SVGGElement>("svg:g")
+    .attr(
+      "transform",
+      `translate(${fmt(options.x1)},${fmt(options.y1)}) rotate(${fmt(kin.thetaDeg)})`
+    )
+    .attr("fill", "none")
+    .attr("stroke", stroke)
+    .attr("stroke-width", strokeWidth)
+    .attr("stroke-linecap", "round");
+  if (className !== undefined) group.attr("class", className);
+
+  const lead = group
+    .append("line")
+    .attr("class", "zipline-lead")
+    .attr("x1", 0)
+    .attr("y1", 0)
+    .attr("y2", 0);
+  const path = group.append("path").attr("class", "zipline-pulse");
+  const tail = group
+    .append("line")
+    .attr("class", "zipline-tail")
+    .attr("x2", fmt(kin.L))
+    .attr("y1", 0)
+    .attr("y2", 0);
+
+  function update(t: number): void {
+    const tc = Math.min(Math.max(t, 0), kin.dt);
+    const s0 = sMinus(kin, tc);
+    const s1 = sPlus(kin, tc);
+    const amp = amplitude(kin, tc);
+    controlPointsAt(table, tauOf(kin, tc), buffer);
+
+    // M at (s-, 0), then each spline contributes its points 1..3 as one C
+    // command (point 0 always equals the previous endpoint: C0 by construction).
+    let d = `M${fmt(s0)},0`;
+    for (let k = 0; k < numSplines; k++) {
+      const base = k * 8;
+      d +=
+        `C${fmt(sigmaToS(kin, tc, buffer[base + 2]!))},${fmt(amp * buffer[base + 3]!)}` +
+        ` ${fmt(sigmaToS(kin, tc, buffer[base + 4]!))},${fmt(amp * buffer[base + 5]!)}` +
+        ` ${fmt(sigmaToS(kin, tc, buffer[base + 6]!))},${fmt(amp * buffer[base + 7]!)}`;
+    }
+    path.attr("d", d);
+    lead.attr("x2", fmt(s0));
+    tail.attr("x1", fmt(s1));
+  }
+
+  update(0);
+
+  const destroyCallbacks = new Set<() => void>();
+  return {
+    node: group.node()!,
+    duration: kin.dt,
+    update,
+    mount(parent: SVGSVGElement | SVGGElement): Zipline {
+      select(parent).append(() => group.node()!);
+      return this;
+    },
+    destroy(): void {
+      for (const callback of destroyCallbacks) callback();
+      destroyCallbacks.clear();
+      group.remove();
+    },
+    onDestroy(callback: () => void): void {
+      destroyCallbacks.add(callback);
+    },
+  };
+}

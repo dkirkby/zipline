@@ -20,3 +20,6 @@ export {
   makeControlPointBuffer,
   controlPointsAt,
 } from "./table.js";
+
+export type { Zipline, ZiplineOptions, ZiplineStyle } from "./render.js";
+export { createZipline } from "./render.js";
