@@ -127,6 +127,49 @@ player.play();      // player.pause(), player.seek(t), player.t, player.playing
 `loop: false` the player stops exactly at t = Δt; `play()` then restarts
 from 0.
 
+## Synchronized groups
+
+For many lines sharing one pulse shape and clock (same `f`, `N`, `alpha`,
+`r`, `dt` — lengths, angles, and colors free per line), use a group. It
+renders the pulse **once** per frame in unit-length coordinates and reuses it
+for every line via SVG `<use>` and a static per-line transform, so the
+per-frame cost is independent of the number of lines:
+
+```js
+import { createZiplineGroup } from "@dkirkby/zipline";
+
+const group = createZiplineGroup({
+  f: 0.3, N: 2, alpha: 0.09, r: 2, dt: 1.2,
+  lines: [
+    { id: "ab", x1: 60, y1: 130, x2: 430, y2: 50 },
+    { id: "bc", x1: 430, y1: 50, x2: 800, y2: 130, className: "route" },
+  ],
+}).mount(svg);
+
+await group.play({ mask: "#ab" });                        // pulse A -> B; "bc" stays straight
+await group.play({ mask: "#bc" });                        // then B -> C
+await group.play({ mask: "#bc", direction: "backward" }); // reply C -> B
+```
+
+- **`play({direction, mask, loop, playbackRate})`** is the single entry point.
+  It returns a **Promise** that resolves when the run completes (so multi-hop
+  routes are an `await` chain). `direction: "backward"` runs time from Δt to 0
+  — the pulse travels from (x2, y2) to (x1, y1). Unlike the single-line
+  player, `loop` defaults to **false**: a `play()` models a discrete
+  transmission event. Calling `play()` mid-run restarts with the new options.
+- **Masks select which lines animate**; the rest keep the exact appearance of
+  a straight line (they *are* a straight line — an idle group costs nothing
+  per frame). Each member `<use>` carries the spec's `id`/`className` as DOM
+  attributes, so the primary mask form is a CSS selector (`"#ab"`,
+  `".route"`); arrays of ids/indices and predicates also work.
+- Also available: `pause()` / `resume()` / `seek(t)` / `stop()`,
+  `addLine(spec)` / `removeLine(ref)`, and
+  **`ziplineGroupFromLines(lineElements, shared)`**, which adopts existing
+  `<line>` elements (geometry, id, class, and stroke inherited) and restores
+  them on `destroy()`.
+- Member strokes use `vector-effect="non-scaling-stroke"`, so `strokeWidth`
+  is in screen units regardless of line length.
+
 ## Behavior notes
 
 - **r > 1** — the carrier wave advances through the envelope (phase faster

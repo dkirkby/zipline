@@ -4,6 +4,7 @@ import {
   createZiplineSvg,
   listSupportedN,
   ziplineFromLine,
+  ziplineGroupFromLines,
   type Zipline,
   type ZiplinePlayer,
 } from "../src/index.js";
@@ -156,3 +157,29 @@ ziplineFromLine(document.querySelector<SVGLineElement>("#edge-2")!, { ...shared,
 ziplineFromLine(document.querySelector<SVGLineElement>("#edge-3")!, { ...shared, r: 2 })
   .player()
   .play();
+
+// --- synchronized group: adopt the network's <line> elements ------------------
+
+const net = ziplineGroupFromLines(
+  document.querySelectorAll<SVGLineElement>("#network line"),
+  { f: 0.3, N: 2, alpha: 0.09, r: 2, dt: 1.2 }
+);
+
+const hop = (mask: string, direction?: "forward" | "backward") =>
+  net.play({ mask, direction });
+
+$("btn-send").addEventListener("click", async () => {
+  await hop("#net-ab");
+  await hop("#net-bc");
+});
+$("btn-reply").addEventListener("click", async () => {
+  await hop("#net-bc", "backward");
+  await hop("#net-ab", "backward");
+});
+$("btn-south").addEventListener("click", async () => {
+  await hop("#net-ad");
+  await hop("#net-dc");
+});
+$("btn-broadcast").addEventListener("click", () => {
+  void net.play();
+});

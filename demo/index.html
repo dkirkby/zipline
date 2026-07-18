@@ -72,6 +72,30 @@
     <line id="edge-3" x1="560" y1="160" x2="820" y2="40" stroke="#293" stroke-width="2" />
   </svg>
 
+  <h2>Synchronized group (ziplineGroupFromLines)</h2>
+  <p class="note">Five plain <code>&lt;line&gt;</code> elements adopted into one group sharing
+  pulse shape and clock. Buttons dispatch pulses along routes; masks are CSS selectors
+  against the line ids/classes, and replies play <em>backward</em>.</p>
+  <div id="net-buttons" style="display:flex; gap:0.5rem; margin:0.5rem 0;">
+    <button id="btn-send">Send A &rarr; C (via B)</button>
+    <button id="btn-reply">Reply C &rarr; A</button>
+    <button id="btn-south">Send A &rarr; C (via D)</button>
+    <button id="btn-broadcast">Broadcast</button>
+  </div>
+  <svg id="network" width="860" height="260">
+    <line id="net-ab" class="north" x1="60" y1="130" x2="430" y2="50" stroke="#38a" stroke-width="2" />
+    <line id="net-bc" class="north" x1="430" y1="50" x2="800" y2="130" stroke="#38a" stroke-width="2" />
+    <line id="net-ad" class="south" x1="60" y1="130" x2="430" y2="210" stroke="#a63" stroke-width="2" />
+    <line id="net-dc" class="south" x1="430" y1="210" x2="800" y2="130" stroke="#a63" stroke-width="2" />
+    <line id="net-bd" x1="430" y1="50" x2="430" y2="210" stroke="#888" stroke-width="2" />
+    <g fill="#345" font-family="system-ui" font-size="13" text-anchor="middle">
+      <circle cx="60" cy="130" r="7" /><text x="60" y="112">A</text>
+      <circle cx="430" cy="50" r="7" /><text x="430" y="32">B</text>
+      <circle cx="800" cy="130" r="7" /><text x="800" y="112">C</text>
+      <circle cx="430" cy="210" r="7" /><text x="430" y="238">D</text>
+    </g>
+  </svg>
+
   <script type="module" src="./main.ts"></script>
 </body>
 </html>
