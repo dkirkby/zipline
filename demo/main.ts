@@ -124,23 +124,28 @@ timeSlider.addEventListener("input", () => {
   player?.seek(Number(timeSlider.value));
 });
 
-// Reflect player state in the transport controls, writing to the DOM only on
-// an actual change (every write dirties style/layout, even with equal values).
+// Reflect player state in the transport controls once per animation frame so
+// the slider thumb tracks smoothly (a coarser timer makes it hop in visible
+// equal steps). Writes stay change-detected: a paused player costs nothing
+// beyond the rAF tick itself.
 let shownPlaying: boolean | null = null;
 let shownTime = "";
-setInterval(() => {
-  if (!player) return;
-  if (player.playing !== shownPlaying) {
-    shownPlaying = player.playing;
-    playButton.textContent = shownPlaying ? "Pause" : "Play";
-  }
-  const label = `${player.t.toFixed(2)} s`;
-  if (label !== shownTime) {
-    shownTime = label;
+function reflectTransport(): void {
+  if (player) {
+    if (player.playing !== shownPlaying) {
+      shownPlaying = player.playing;
+      playButton.textContent = shownPlaying ? "Pause" : "Play";
+    }
     if (player.playing) timeSlider.value = String(player.t);
-    $<HTMLOutputElement>("out-time").textContent = label;
+    const label = `${player.t.toFixed(2)} s`;
+    if (label !== shownTime) {
+      shownTime = label;
+      $<HTMLOutputElement>("out-time").textContent = label;
+    }
   }
-}, 100);
+  requestAnimationFrame(reflectTransport);
+}
+requestAnimationFrame(reflectTransport);
 
 refreshLabels();
 rebuild();
