@@ -341,3 +341,39 @@ joins, seamless looping, backward carrier drift for r < 1).
 7. **Demo page**; manual verification pass.
 8. **README** + publish prep (`npm pack` inspection: dist only, tools/data/demo
    excluded; `prepublishOnly: build && test`).
+
+## Extension: synchronized line groups (added July 2026)
+
+Many lines sharing one pulse shape and clock (`f`, `N`, `alpha`, `r`, `dt`),
+motivated by the scaling analysis: in the local rotated frame every path
+coordinate is proportional to L, so lines of any length/angle can share one
+rendered pulse.
+
+### API (`src/group.ts`)
+
+- `createZiplineGroup({f, N, alpha, r, dt, stroke?, strokeWidth?, lines})` —
+  `lines` are `{x1, y1, x2, y2, id?, className?, stroke?, strokeWidth?}`.
+- `group.play({direction?, mask?, loop?, playbackRate?}) → Promise<void>` —
+  the single entry point. `direction: "backward"` runs t from dt to 0 (time
+  reversal). The promise resolves when a one-shot run completes or on
+  `stop()`; **loop defaults to false** here (a play() models a discrete
+  transmission event), unlike the decorative single-line player.
+- Masks select which lines animate; the rest keep the exact appearance of a
+  straight line. Each member `<use>` carries the spec's `id`/`class` as DOM
+  attributes, so masks are primarily **CSS selectors** matched against the
+  member elements (`"#edge-ab"`, `".route-a"`); arrays of ids/indices and
+  predicates are also accepted.
+- `pause()/resume()/seek(t)/stop()`, `addLine/removeLine`, `mount/destroy`.
+- `ziplineGroupFromLines(lineElements, shared)` — adopt existing `<line>`
+  elements (geometry, id, class, stroke inherited), restore them on destroy.
+
+### Rendering
+
+One hidden `<defs>` holds (a) the animated pulse (lead/path/tail in
+unit-length coordinates) and (b) a static straight unit line. Members are
+`<use>` elements with static `translate rotate scale(L)` transforms and
+`vector-effect="non-scaling-stroke"`; masking flips each member's `href`
+between the two defs (per play() call, not per frame). Per frame the group
+does ONE interpolation + ONE string build + 3 attribute writes total.
+Unit-space coordinates are rounded at 1e-5 so scaling by L up to ~10^3 stays
+sub-pixel (the single-line renderer keeps 1e-3 in final units).
