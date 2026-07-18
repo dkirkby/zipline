@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@dkirkby/zipline — weight-matrix stress demo</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 960px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      color: #223;
+    }
+    h1 { font-size: 1.4rem; }
+    svg {
+      display: block; background: #f7f8fa; border: 1px solid #dde; border-radius: 6px;
+      contain: layout paint style;
+    }
+    #controls {
+      display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: center;
+      margin: 1rem 0; font-size: 0.9rem;
+    }
+    #controls label { display: flex; align-items: center; gap: 0.5rem; }
+    #stats {
+      display: flex; gap: 1.5rem; flex-wrap: wrap; margin: 0.75rem 0;
+      font-size: 0.9rem; font-variant-numeric: tabular-nums; color: #445;
+    }
+    #stats b { color: #112; }
+    button { font: inherit; padding: 0.25rem 1rem; }
+    .note { color: #667; font-size: 0.85rem; }
+    output { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <h1>Weight-matrix stress demo</h1>
+  <p class="note"><a href="./index.html">&larr; main demo</a> &mdash; two layers of n dots,
+  fully connected by <em>one</em> synchronized zipline group (n&sup2; lines sharing a single
+  per-frame pulse update). Click a left dot to fire just its fan-out; click a right dot
+  for a backward fan-in.</p>
+  <div id="controls">
+    <label>n <input id="ctl-n" type="range" min="2" max="32" step="1" value="8" />
+      <output id="out-n"></output></label>
+    <button id="btn-forward">Forward pass</button>
+    <button id="btn-backward">Backward pass</button>
+    <label>loop <input id="ctl-loop" type="checkbox" checked /></label>
+  </div>
+  <div id="stats">
+    <span>lines <b id="stat-lines">&ndash;</b></span>
+    <span>build <b id="stat-build">&ndash;</b></span>
+    <span>fps <b id="stat-fps">&ndash;</b></span>
+    <span>frame mean <b id="stat-mean">&ndash;</b></span>
+    <span>frame max <b id="stat-max">&ndash;</b></span>
+  </div>
+  <svg id="weights" width="920" height="520" role="img" aria-label="fully connected animated lines"></svg>
+  <p class="note">Frame metrics are requestAnimationFrame deltas for the whole page over the
+  last ~120 frames (about 2&nbsp;s at 60&nbsp;Hz); "build" is the time to construct and mount
+  the group after moving the n slider.</p>
+  <script type="module" src="./weights.ts"></script>
+</body>
+</html>
