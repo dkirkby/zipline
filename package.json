@@ -5,6 +5,14 @@
   "type": "module",
   "license": "MIT",
   "author": "David Kirkby <dkirkby@uci.edu>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dkirkby/zipline.git"
+  },
+  "homepage": "https://github.com/dkirkby/zipline#readme",
+  "bugs": {
+    "url": "https://github.com/dkirkby/zipline/issues"
+  },
   "keywords": [
     "svg",
     "animation",

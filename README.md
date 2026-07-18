@@ -8,10 +8,12 @@ propagation, group vs phase velocity, or just decorating a diagram edge.
 The package is framework-independent: the core API creates and returns native
 SVG elements, suitable for Observable notebooks, vanilla JavaScript, or a thin
 React wrapper. SVG DOM work is done with [d3-selection], the only runtime
-dependency. The math and design are documented in `DESIGN_SPEC.md` and
-`PLAN.md`.
+dependency. The math and design are documented in [DESIGN_SPEC.md] and
+[PLAN.md] in the repository.
 
 [d3-selection]: https://github.com/d3/d3-selection
+[DESIGN_SPEC.md]: https://github.com/dkirkby/zipline/blob/main/DESIGN_SPEC.md
+[PLAN.md]: https://github.com/dkirkby/zipline/blob/main/PLAN.md
 
 ## Install
 
@@ -40,9 +42,9 @@ zipline.player().play();
 ## Quick start (Observable)
 
 ```js
-viewof pulse = {
+pulse = {
   const { createZiplineSvg } = await import(
-    "https://cdn.jsdelivr.net/npm/@dkirkby/zipline/+esm"
+    "https://cdn.jsdelivr.net/npm/@dkirkby/zipline@0.1/+esm"
   );
   const { svg, zipline } = createZiplineSvg({
     x1: 20, y1: 60, x2: 620, y2: 60,
@@ -55,23 +57,29 @@ viewof pulse = {
 }
 ```
 
+Pinning the version (`@0.1`) keeps the notebook stable as new releases ship.
+
 ## React
 
 React is not a dependency; wrap the imperative API in a ref + effect:
 
 ```jsx
+import { createZipline } from "@dkirkby/zipline";
+
 function Pulse(props) {
   const ref = useRef(null);
   useEffect(() => {
     const zipline = createZipline(props).mount(ref.current);
     zipline.player().play();
     return () => zipline.destroy();
-  }, [props.f, props.N, props.alpha, props.r, props.dt]);
+    // rebuild when any endpoint or pulse parameter changes
+  }, [props.x1, props.y1, props.x2, props.y2,
+      props.f, props.N, props.alpha, props.r, props.dt]);
   return <svg ref={ref} width={640} height={120} />;
 }
 ```
 
-## Three ways to mount
+## Ways to mount
 
 - **`createZiplineSvg(options)`** — one call that returns a new standalone
   `<svg>` (plus the zipline controller). Add `width`, `height`, and optionally
@@ -83,6 +91,8 @@ function Pulse(props) {
   in place. Geometry (`x1 y1 x2 y2`) and styling (`stroke`, `stroke-width`
   attributes) are inherited unless overridden; `destroy()` restores the
   original line.
+- **Many lines sharing one pulse and clock** — use a group instead of
+  independent ziplines; see [Synchronized groups](#synchronized-groups).
 
 ## Parameters
 
@@ -103,7 +113,8 @@ L(1−f) of the line so the pulse never sticks out past the endpoints.
 
 ## Controller and player
 
-`createZipline` (and the other two mounting paths) return a `Zipline`:
+`createZipline` and `ziplineFromLine` return a `Zipline`; `createZiplineSvg`
+returns `{ svg, zipline }` with the same controller inside:
 
 | Member | Description |
 | --- | --- |
@@ -133,7 +144,9 @@ For many lines sharing one pulse shape and clock (same `f`, `N`, `alpha`,
 `r`, `dt` — lengths, angles, and colors free per line), use a group. It
 renders the pulse **once** per frame in unit-length coordinates and reuses it
 for every line via SVG `<use>` and a static per-line transform, so the
-per-frame cost is independent of the number of lines:
+JavaScript/DOM cost per frame is independent of the number of lines. (Browser
+rasterization still scales with the pixels the lines cover — the demo's
+weight-matrix stress page measures where that budget runs out.)
 
 ```js
 import { createZiplineGroup } from "@dkirkby/zipline";
@@ -162,13 +175,38 @@ await group.play({ mask: "#bc", direction: "backward" }); // reply C -> B
   per frame). Each member `<use>` carries the spec's `id`/`className` as DOM
   attributes, so the primary mask form is a CSS selector (`"#ab"`,
   `".route"`); arrays of ids/indices and predicates also work.
-- Also available: `pause()` / `resume()` / `seek(t)` / `stop()`,
+- A mask naming an unknown id or index throws without disturbing a run in
+  progress; a selector matching nothing runs with every line straight.
+- Also available: `pause()` / `resume()` / `stop()`,
   `addLine(spec)` / `removeLine(ref)`, and
   **`ziplineGroupFromLines(lineElements, shared)`**, which adopts existing
   `<line>` elements (geometry, id, class, and stroke inherited) and restores
-  them on `destroy()`.
+  them on `destroy()`. `seek(t)` on an idle group activates the most recent
+  mask (or all lines) and leaves the group paused, for scrubbing; `stop()`
+  returns everything to the straight resting state.
 - Member strokes use `vector-effect="non-scaling-stroke"`, so `strokeWidth`
   is in screen units regardless of line length.
+
+## Low-level API
+
+The building blocks behind the renderers are also exported, for custom uses
+such as driving a canvas/WebGL renderer or scripting the math directly:
+
+- `createPlayer(zipline, options?)` — the rAF driver behind `zipline.player()`.
+- `validateParams(params)` — throws on the first invalid parameter;
+  `makeKinematics(params)` — the derived constants (L, θ, v_g, t_f, …) used
+  everywhere below.
+- `sMinus(kin, t)` / `sPlus(kin, t)` — the pulse endpoints s±(t) along the
+  line; `sigmaToS(kin, t, sigma)` — co-moving coordinate σ to distance s;
+  `tauOf(kin, t)` — normalized carrier time wrapped into [0, 1);
+  `amplitude(kin, t)` — the fade A(t).
+- `getPulseTable(N)` / `validatePulseTable(json)` / `registerPulseTable(json)`
+  / `listSupportedN()` — the table registry and schema validation.
+- `makeControlPointBuffer(table)` + `controlPointsAt(table, tau, out)` —
+  allocation-free interpolation of the cubic-Bezier control points at any τ
+  (including the τ > 1/2 symmetry mapping), in pulse-local (σ, z) coordinates.
+
+All exports are typed; see `dist/index.d.ts` for exact signatures.
 
 ## Behavior notes
 
@@ -226,10 +264,13 @@ uniform τ spacing) and throws a descriptive error if it is malformed.
 
 ```sh
 npm install
-npm test           # Vitest (jsdom): math, tables, renderer, player, mounting
+npm test           # Vitest (jsdom): math, tables, renderer, player, mounting, groups
 npm run test:py    # Python tests for the precompute tool and shipped tables
+npm run typecheck  # tsc --noEmit
 npm run demo       # interactive demo at http://localhost:5173
+                   #   (plus /weights.html, a group stress test with live metrics)
 npm run precompute # regenerate data/*.json (needs uv)
+npm run codegen    # embed data/*.json into src/generated/tables.ts
 npm run build      # codegen + tsup -> dist/
 ```
 
