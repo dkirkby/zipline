@@ -36,7 +36,8 @@ export function createZiplineSvg(options: ZiplineSvgOptions): {
 export type ZiplineFromLineOptions = Omit<ZiplineOptions, "x1" | "y1" | "x2" | "y2"> &
   Partial<Pick<ZiplineOptions, "x1" | "y1" | "x2" | "y2">>;
 
-function numberAttribute(element: SVGElement, name: string): number | undefined {
+/** @internal Read a numeric attribute, treating absent/non-finite as undefined. */
+export function numberAttribute(element: SVGElement, name: string): number | undefined {
   const text = element.getAttribute(name);
   if (text === null) return undefined;
   const value = Number(text);

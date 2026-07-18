@@ -29,3 +29,13 @@ export { createPlayer } from "./player.js";
 
 export type { ZiplineFromLineOptions, ZiplineSvgOptions } from "./mount.js";
 export { createZiplineSvg, ziplineFromLine } from "./mount.js";
+
+export type {
+  GroupPlayOptions,
+  LineMask,
+  ZiplineGroup,
+  ZiplineGroupLine,
+  ZiplineGroupLineSpec,
+  ZiplineGroupOptions,
+} from "./group.js";
+export { createZiplineGroup, ziplineGroupFromLines } from "./group.js";

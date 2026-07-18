@@ -14,7 +14,13 @@ import {
   type ZiplineParams,
 } from "./math.js";
 import { createPlayer, type PlayerOptions, type ZiplinePlayer } from "./player.js";
-import { controlPointsAt, getPulseTable, makeControlPointBuffer } from "./table.js";
+import {
+  controlPointsAt,
+  getPulseTable,
+  makeControlPointBuffer,
+  type PulseTable,
+} from "./table.js";
+import type { Kinematics } from "./math.js";
 
 export interface ZiplineStyle {
   /** Stroke color for all three elements. Default "currentColor". */
@@ -48,6 +54,45 @@ export interface Zipline {
 /** Format a coordinate for an attribute: fixed 1e-3 resolution, no trailing zeros. */
 function fmt(value: number): number {
   return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * @internal Render one pose of a pulse into existing DOM nodes: the path `d`
+ * plus the lead/tail line endpoints. Shared by createZipline (final user
+ * units, 1e-3 rounding) and createZiplineGroup (unit-length coordinates,
+ * 1e-5 rounding). Allocation-light; safe to call once per animation frame.
+ */
+export function renderPulseFrame(
+  kin: Kinematics,
+  table: PulseTable,
+  buffer: Float64Array,
+  dParts: string[],
+  pathNode: SVGPathElement,
+  leadNode: SVGLineElement,
+  tailNode: SVGLineElement,
+  t: number,
+  round: (value: number) => number
+): void {
+  const numSplines = table.numSplines;
+  const tc = Math.min(Math.max(t, 0), kin.dt);
+  const s0 = sMinus(kin, tc);
+  const s1 = sPlus(kin, tc);
+  const amp = amplitude(kin, tc);
+  controlPointsAt(table, tauOf(kin, tc), buffer);
+
+  // M at (s-, 0), then each spline contributes its points 1..3 as one C
+  // command (point 0 always equals the previous endpoint: C0 by construction).
+  dParts[0] = `M${round(s0)},0`;
+  for (let k = 0; k < numSplines; k++) {
+    const base = k * 8;
+    dParts[k + 1] =
+      `C${round(sigmaToS(kin, tc, buffer[base + 2]!))},${round(amp * buffer[base + 3]!)}` +
+      ` ${round(sigmaToS(kin, tc, buffer[base + 4]!))},${round(amp * buffer[base + 5]!)}` +
+      ` ${round(sigmaToS(kin, tc, buffer[base + 6]!))},${round(amp * buffer[base + 7]!)}`;
+  }
+  pathNode.setAttribute("d", dParts.join(""));
+  leadNode.setAttribute("x2", String(round(s0)));
+  tailNode.setAttribute("x1", String(round(s1)));
 }
 
 /**
@@ -97,25 +142,7 @@ export function createZipline(options: ZiplineOptions): Zipline {
   const dParts: string[] = new Array(numSplines + 1);
 
   function update(t: number): void {
-    const tc = Math.min(Math.max(t, 0), kin.dt);
-    const s0 = sMinus(kin, tc);
-    const s1 = sPlus(kin, tc);
-    const amp = amplitude(kin, tc);
-    controlPointsAt(table, tauOf(kin, tc), buffer);
-
-    // M at (s-, 0), then each spline contributes its points 1..3 as one C
-    // command (point 0 always equals the previous endpoint: C0 by construction).
-    dParts[0] = `M${fmt(s0)},0`;
-    for (let k = 0; k < numSplines; k++) {
-      const base = k * 8;
-      dParts[k + 1] =
-        `C${fmt(sigmaToS(kin, tc, buffer[base + 2]!))},${fmt(amp * buffer[base + 3]!)}` +
-        ` ${fmt(sigmaToS(kin, tc, buffer[base + 4]!))},${fmt(amp * buffer[base + 5]!)}` +
-        ` ${fmt(sigmaToS(kin, tc, buffer[base + 6]!))},${fmt(amp * buffer[base + 7]!)}`;
-    }
-    pathNode.setAttribute("d", dParts.join(""));
-    leadNode.setAttribute("x2", String(fmt(s0)));
-    tailNode.setAttribute("x1", String(fmt(s1)));
+    renderPulseFrame(kin, table, buffer, dParts, pathNode, leadNode, tailNode, t, fmt);
   }
 
   update(0);
