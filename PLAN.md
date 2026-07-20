@@ -262,6 +262,10 @@ Exits nonzero if `--mse-target` is given and not met (used by CI/tests).
   MSE/keyframe/spline tuning knobs.
 - Behavior notes: signed r−1 semantics, r = 1 (frozen carrier), f ≥ 0.5
   amplitude ceiling, loop seamlessness.
+- Synchronized groups: `createZiplineGroup`/`ziplineGroupFromLines`, mask
+  forms, loop-default asymmetry vs. the single-line player, and the
+  low-level building blocks (`createPlayer`, kinematics helpers, table
+  registry, `controlPointsAt`) for custom renderers.
 
 ## Testing plan
 
@@ -341,39 +345,151 @@ joins, seamless looping, backward carrier drift for r < 1).
 7. **Demo page**; manual verification pass.
 8. **README** + publish prep (`npm pack` inspection: dist only, tools/data/demo
    excluded; `prepublishOnly: build && test`).
+9. **Synchronized line groups** (`src/group.ts`, factoring `renderPulseFrame`
+   out of `render.ts`) with `test/group.test.ts`; see the "Extension" section
+   below for the full design.
+10. **Group demo + docs**: `demo/weights.html` stress page, `demo/index.html`
+    network section, README "Synchronized groups" + "Low-level API" sections.
 
 ## Extension: synchronized line groups (added July 2026)
 
 Many lines sharing one pulse shape and clock (`f`, `N`, `alpha`, `r`, `dt`),
 motivated by the scaling analysis: in the local rotated frame every path
-coordinate is proportional to L, so lines of any length/angle can share one
-rendered pulse.
+coordinate is proportional to L (see DESIGN_SPEC.md's "Synchronized Line
+Groups" §Scaling identity, $D(s,t;L) = L \cdot D(s/L,t;1)$), so lines of any
+length/angle can share one rendered pulse as long as they share $t$ and the
+dimensionless parameters $f,N,r,\Delta t,\alpha$.
+
+### Decisions resolved during group design review
+
+| Question | Decision |
+|---|---|
+| Clock ownership | A group owns its own clock internally (unlike the single-line `update(t)`/player split) — the whole point is one synchronized `t` driving every member, so there is no independent-clock use case to preserve. |
+| Entry point | A single `play({direction, mask, loop, playbackRate})` returning a `Promise<void>`, resolving when a one-shot run completes or on `stop()`. Multi-hop routes are then a natural `await` chain. |
+| Loop default | **false** here, vs. **true** for the single-line player — a group `play()` models a discrete transmission event with a natural end and a promise that should resolve; the single-line player is decorative and meant to run forever. An intentional asymmetry, not an oversight. |
+| Direction | `"forward"` (default) or `"backward"`; backward is literal time-reversal (t runs Δt → 0), needing no new math per the DESIGN_SPEC identity. |
+| Mask form | **CSS selectors** as the primary form, matched against each member `<use>`'s DOM `id`/`class` attributes (set from the line spec's `id`/`className`) — chosen so callers can label lines with ordinary DOM ids and mask with ordinary selectors. Arrays of ids/indices and predicates `(line, index) => boolean` are also accepted for programmatic use. |
+| Idle/masked-out appearance | Exactly a straight `<line>` (a `<use>` referencing a static straight-unit-line def), not a zero-amplitude pulse path — an idle group costs nothing extra per frame and is visually identical to a plain diagram. |
+| Companion adoption helper | `ziplineGroupFromLines(lineElements, shared)`, mirroring `ziplineFromLine`: inherits geometry/id/class/stroke from existing `<line>` elements, restores them on `destroy()`. |
 
 ### API (`src/group.ts`)
 
-- `createZiplineGroup({f, N, alpha, r, dt, stroke?, strokeWidth?, lines})` —
-  `lines` are `{x1, y1, x2, y2, id?, className?, stroke?, strokeWidth?}`.
-- `group.play({direction?, mask?, loop?, playbackRate?}) → Promise<void>` —
-  the single entry point. `direction: "backward"` runs t from dt to 0 (time
-  reversal). The promise resolves when a one-shot run completes or on
-  `stop()`; **loop defaults to false** here (a play() models a discrete
-  transmission event), unlike the decorative single-line player.
-- Masks select which lines animate; the rest keep the exact appearance of a
-  straight line. Each member `<use>` carries the spec's `id`/`class` as DOM
-  attributes, so masks are primarily **CSS selectors** matched against the
-  member elements (`"#edge-ab"`, `".route-a"`); arrays of ids/indices and
-  predicates are also accepted.
-- `pause()/resume()/seek(t)/stop()`, `addLine/removeLine`, `mount/destroy`.
-- `ziplineGroupFromLines(lineElements, shared)` — adopt existing `<line>`
-  elements (geometry, id, class, stroke inherited), restore them on destroy.
+```ts
+interface ZiplineGroupLineSpec {
+  x1: number; y1: number; x2: number; y2: number;
+  id?: string; className?: string;           // become DOM attributes on the <use>
+  stroke?: string; strokeWidth?: number;      // screen units (non-scaling-stroke)
+}
+
+interface ZiplineGroupOptions {
+  f: number; N: number; alpha: number; r: number; dt: number;  // shared
+  stroke?: string; strokeWidth?: number;      // member defaults
+  lines: ZiplineGroupLineSpec[];
+}
+
+type LineMask =
+  | string                                    // CSS selector (primary form)
+  | ReadonlyArray<number | string>            // indices and/or ids
+  | ((line: ZiplineGroupLine, index: number) => boolean);
+
+interface GroupPlayOptions {
+  direction?: "forward" | "backward";  // default "forward"
+  mask?: LineMask;                     // default: all lines
+  loop?: boolean;                      // default false
+  playbackRate?: number;               // default 1
+}
+
+interface ZiplineGroup {
+  readonly node: SVGGElement;
+  readonly duration: number;
+  readonly lines: readonly ZiplineGroupLine[];
+  mount(parent: SVGSVGElement | SVGGElement): ZiplineGroup;
+  addLine(spec: ZiplineGroupLineSpec): ZiplineGroupLine;
+  removeLine(ref: number | string | ZiplineGroupLine): void;
+  play(options?: GroupPlayOptions): Promise<void>;
+  pause(): void; resume(): void;
+  seek(t: number): void;   // renders with the active mask (or all lines); leaves the group paused
+  stop(): void;             // cancel the run, straighten every line, resolve the pending promise
+  readonly playing: boolean;
+  readonly t: number;
+  destroy(): void;
+}
+
+function createZiplineGroup(options: ZiplineGroupOptions): ZiplineGroup;
+function ziplineGroupFromLines(
+  lineElements: Iterable<SVGLineElement>,
+  options: Omit<ZiplineGroupOptions, "lines">
+): ZiplineGroup;
+```
 
 ### Rendering
 
 One hidden `<defs>` holds (a) the animated pulse (lead/path/tail in
-unit-length coordinates) and (b) a static straight unit line. Members are
-`<use>` elements with static `translate rotate scale(L)` transforms and
+unit-length coordinates, `id="{uid}-pulse"` wrapping `<g>`) and (b) a static
+straight unit line (`id="{uid}-straight"`), where `uid` is a per-group counter
+suffix since `href="#…"` resolves document-wide. Members are `<use>` elements
+with static `translate(x1,y1) rotate(θ) scale(L)` transforms and
 `vector-effect="non-scaling-stroke"`; masking flips each member's `href`
-between the two defs (per play() call, not per frame). Per frame the group
-does ONE interpolation + ONE string build + 3 attribute writes total.
-Unit-space coordinates are rounded at 1e-5 so scaling by L up to ~10^3 stays
-sub-pixel (the single-line renderer keeps 1e-3 in final units).
+between the two defs (per `play()` call, not per frame). Per animation frame
+the group does **one** interpolation + **one** `d`-string build + three
+attribute writes total, independent of member count. Unit-space coordinates
+are rounded at 1e-5 so scaling by L up to ~10^3 stays sub-pixel (the
+single-line renderer keeps 1e-3 in final units).
+
+The per-frame pose calculation (`s±`, τ, `A(t)`, control-point interpolation,
+`d`-string assembly) was factored out of `render.ts` into an exported
+`renderPulseFrame(kin, table, buffer, dParts, pathNode, leadNode, tailNode, t,
+round)` so both `createZipline` (1e-3 rounding) and `createZiplineGroup`
+(unit-length coordinates, 1e-5 rounding) share one implementation rather than
+maintaining two copies of the Animation Strategy.
+
+### Testing plan additions (`test/group.test.ts`)
+
+- **Structure**: shared `<defs>` contains the pulse def (lead/path/tail, in
+  document order) and the straight unit line; both use
+  `vector-effect="non-scaling-stroke"`; def ids are namespaced per group
+  instance; one `<use>` per line with the correct static transform
+  (including a 45°/non-axis-aligned case) and inherited `id`/`className`.
+- **Idle state**: every member starts pointed at the straight def; `playing`
+  is false; `t` is 0.
+- **Masks**: each accepted form (selector, id array, index array, mixed
+  array, predicate, default-all) resolves to the expected active subset;
+  an unresolvable id/index throws without disturbing a run already in
+  progress; a selector matching nothing runs with every line straight.
+- **Direction**: backward starts at `t = dt` and decreases; the shared def's
+  attributes at `t = dt` match the values an equivalent single-line zipline
+  would show at that time.
+- **Restart semantics**: calling `play()` while a run is active resolves the
+  previous promise and applies the new mask/direction immediately.
+- **Shared per-frame rendering**: the shared def's `d`/line attributes are
+  written in unit-length coordinates; the rendered curve matches
+  `alpha * z(sigma, tau)` (unit L) to within table error + 1e-5 rounding —
+  an accuracy check analogous to the single-line one in `test/render.test.ts`.
+- **Clock controls**: `loop: true` wraps without resolving until `stop()`;
+  `pause`/`resume` don't jump; `seek` from idle activates a mask and pauses;
+  `playbackRate` scales elapsed time and is validated (> 0).
+- **Membership**: `addLine`/`removeLine` (by reference, id, or index) keep
+  the `<use>` DOM and any active mask consistent; removing an animating line
+  mid-run doesn't error.
+- **`destroy()`**: removes the node, resolves any pending `play()` promise.
+- **`ziplineGroupFromLines`**: inherits geometry/id/class/stroke from
+  existing `<line>` elements; inserts the group at the first line's DOM
+  position; `destroy()` restores the original lines in order; rejects empty
+  input and detached lines.
+
+### Demo
+
+A second Vite page, `demo/weights.html` + `demo/weights.ts` (multi-page build
+via `demo/vite.config.ts`), models a neural-net-style fully connected layer:
+two columns of $n$ dots (slider, 2–32) joined by $n^2$ member lines in one
+group. Clicking a left dot fires a masked forward fan-out
+(`play({mask: ".from-i"})`); clicking a right dot fires a masked backward
+fan-in. Live metrics (rAF-delta fps/mean/max frame time over a rolling
+~120-frame window, plus group-rebuild wall time) let the scaling claim be
+checked empirically rather than just asserted — since the group's JS/DOM cost
+is O(1) in line count, frame-time growth with $n$ mostly reflects browser
+rasterization of covered pixels, not our code.
+
+The main `demo/index.html` gained a "Synchronized group" section using
+`ziplineGroupFromLines` on a small A/B/C/D network with route buttons, plus a
+link to the weight-matrix page.

@@ -140,3 +140,58 @@ After the initial 3 SVG elements have been created, updating to a specified time
 - convert y values of interpolated control points from $z$ to $A(t) z$ to apply fade in/out and transverse scaling.
 - update the `<path>` attribute data to start (`M`) at $(s_-,0)$ then use the converted interpolated Bezier points.
 - update initial `<line>` endpoint to $(s_-,0)$ and final `<line>` startpoint to $(s_+,0)$.
+## Synchronized Line Groups
+A group animates $n$ member lines that share one set of pulse parameters
+$f, N, \alpha, r, \Delta t$ and one clock $t$, while each member $i$ keeps its
+own endpoints $(x_{1,i},y_{1,i})$, $(x_{2,i},y_{2,i})$ and therefore its own
+length $L_i$ and angle $\theta_i$.
+
+### Scaling identity
+For fixed dimensionless parameters $f, N, r, \Delta t, \alpha$, the displacement
+$D(s,t;L)$ defined above scales exactly linearly with $L$ at fixed $t$:
+$$
+D(s,t;L) = L \cdot D(s/L,\,t;\,1) \; .
+$$
+This follows because $v_g$, the pulse width $fL$, and the amplitude $\alpha L$
+are all proportional to $L$, while $\tau(t)$ does not depend on $L$ at all, and
+$\sigma(s,t;L)$ depends on $s$ only through the ratio $s/L$. Consequently the
+entire animated pose of a length-$L$ line at time $t$ is a uniform rescaling,
+by $L$, of the pose of a unit-length ($L=1$) line at the same $t$.
+
+### SVG elements
+A group renders the animation once, for a line of unit length $L=1$, into a
+hidden `<defs>` block using the same 3-element structure (initial `<line>`,
+Bezier `<path>`, final `<line>`) as a single zipline. `<defs>` also holds a
+second, static element: a straight unit line from $(0,0)$ to $(1,0)$.
+
+Each member line $i$ is then a single `<use>` element referencing one of
+these two definitions, positioned and scaled by a transform that is static
+for the lifetime of the run:
+```
+<use href="#pulse-or-straight"
+     transform="translate(x1_i, y1_i) rotate(theta_i) scale(L_i)">
+```
+with `theta_i` computed as above from member $i$'s endpoints. Per the scaling
+identity, this reproduces exactly the pose that an independent zipline of
+length $L_i$ would render at the same $t$. Because the stroke must not scale
+with $L_i$, the pulse and straight-line definitions use
+`vector-effect="non-scaling-stroke"`.
+
+A single update to the shared `<defs>` pulse (one interpolation, one `<path>`
+`d` rewrite, two `<line>` endpoint rewrites) therefore animates every member
+referencing it, independent of $n$.
+
+### Masking
+At the start of a playback run, each member line is independently assigned to
+either animate (its `<use>` references the pulse definition) or remain static
+(references the straight-line definition, so it displays as an ordinary
+straight line for the whole run). The subset of animating lines is the mask
+for that run; members outside the mask are visually indistinguishable from a
+plain `<line>` and cost nothing extra to render.
+
+### Playback direction
+A group's clock $t$ may run forward, $0 \to \Delta t$, or backward,
+$\Delta t \to 0$. Because $D(s,t)$ is already a complete function of $t$,
+backward playback requires no new formula — it is the same pose function
+sampled in decreasing order of $t$ — and makes the pulse appear to travel from
+$(x_{2,i},y_{2,i})$ to $(x_{1,i},y_{1,i})$ for each masked member.
