@@ -279,6 +279,24 @@ do not edit), `data/` canonical precomputed JSON, `tools/` Python precompute
 scripts and codegen, `demo/` Vite demo, `test/` Vitest suites. Only `dist/`
 is published to npm.
 
+### Releasing
+
+Releases are automated by `.github/workflows/release.yml` using npm [trusted
+publishing] — no tokens or secrets. From a clean checkout of `main`:
+
+```sh
+npm version patch   # or minor / major — bumps package.json, commits, tags vX.Y.Z
+git push && git push --tags
+```
+
+Pushing the `v*` tag triggers the workflow, which runs typecheck, the JS
+tests, and the build, verifies the tag matches the `package.json` version,
+and publishes to npm with a provenance attestation. If that version is
+already on npm the workflow skips publishing, so re-pushing a tag is
+harmless. Watch the run under the repository's **Actions** tab.
+
+[trusted publishing]: https://docs.npmjs.com/trusted-publishers
+
 ## License
 
 MIT
