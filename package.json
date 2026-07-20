@@ -1,6 +1,6 @@
 {
   "name": "@dkirkby/zipline",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Animate a wavepacket pulse traveling along a line, rendered as SVG. Framework-independent; returns a native SVGSVGElement.",
   "type": "module",
   "license": "MIT",
